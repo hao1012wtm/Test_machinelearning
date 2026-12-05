@@ -53,6 +53,8 @@ button.primary:disabled{opacity:.45;cursor:not-allowed}
 .tag.lv1{background:var(--fat);color:#16302b}.tag.lv2{background:var(--warn);color:var(--accent-ink)}
 @media (max-width:520px){.grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s}}
+.goals{border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:0;align-self:end}.goals legend{font-weight:500;padding:0 4px}.goals label{display:inline-block;margin-right:18px;font-weight:500;cursor:pointer}
+.tablewrap{overflow-x:auto;margin:6px 0 16px}table.macro{width:100%;border-collapse:collapse;min-width:420px}table.macro th,table.macro td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}table.macro th:first-child,table.macro td:first-child{text-align:left}table.macro th{color:var(--muted);font-weight:500}
 </style>
 </head>
 <body>
@@ -110,12 +112,16 @@ button.primary:disabled{opacity:.45;cursor:not-allowed}
     <div class="panel">
       <div id="advMissing"></div>
       <div id="advBody" hidden>
-        <div class="field" style="max-width:260px"><label for="eaten">今天已攝取熱量</label><input id="eaten" type="number" min="0" max="10000" value="0"><small>大卡，還沒吃可填 0</small></div>
+        <div class="grid">
+          <div class="field"><label for="eaten">今天已攝取熱量</label><input id="eaten" type="number" min="0" max="10000" value="0"><small>大卡，還沒吃可填 0</small></div>
+          <fieldset class="goals"><legend>目標（可擇一）</legend><label><input type="checkbox" id="goalCut"> 減脂</label><label><input type="checkbox" id="goalBulk"> 增肌</label></fieldset>
+        </div>
         <div style="margin-top:20px"><span class="tag" id="advTag"></span></div>
         <p id="advSummary" style="font-weight:500;margin:10px 0 0"></p>
         <dl class="facts" id="advFacts"></dl>
+        <div class="tablewrap"><table class="macro" id="advTable"></table></div>
         <ul class="reasons" id="advReasons"></ul>
-        <p class="mock">每日需求以 Mifflin-St Jeor 公式搭配運動量估算；因未收集性別，取男女係數平均，會有誤差。判斷門檻可在程式的 RULES 調整。</p>
+        <p class="mock">每日代謝以 Mifflin-St Jeor 公式搭配運動量估算，未收集性別，取男女平均，會有誤差。三大營養素比例採衛福部建議（蛋白質 10–20%、脂質 20–30%、醣類 50–60%）；減脂 −15%、增肌 +10% 與各項判斷門檻為自訂假設，可在程式的 RULES 調整。</p>
       </div>
     </div>
   </section>
@@ -182,14 +188,18 @@ function route(){
   if(p==="advice") renderAdvice();
 }
 
-/* ---- 功能三：用餐建議（規則式，門檻可調） ---- */
+/* ---- 功能三：用餐建議（依衛福部三大營養素比例，門檻可調） ---- */
 const state = {food:null, ob:null, profile:null};
 const RULES = {
-  normal:{ok:.35, caution:.45},   // 單餐占每日需求的比例上限（一般）
-  heavy:{ok:.30, caution:.40},    // 預測為過重／肥胖時採較嚴格比例
-  dayOver:1.1,                    // 今日累計超過每日需求的倍數視為明顯偏高
-  fatMax:.35, proMin:.10          // 脂肪、蛋白質占熱量的參考範圍
+  macro:{protein:[.10,.20], fat:[.20,.30], carbs:[.50,.60]},  // 占每日熱量比例（衛福部建議）
+  kcalPerG:{protein:4, fat:9, carbs:4},
+  goal:{cut:-0.15, bulk:0.10},    // 減脂／增肌時對每日熱量的調整（自訂假設）
+  kcalOk:.35, kcalCaution:.45,    // 單餐熱量占每日目標的比例
+  macroOk:.40, macroCaution:.55,  // 單餐營養素克數占每日上限的比例
+  bulkProteinMin:.8,              // 增肌時，單餐蛋白質至少達「每日上限÷3」的比例
+  dayOver:1.1                     // 今日累計超過目標的倍數視為明顯偏高
 };
+const NAMES = {protein:"蛋白質", fat:"脂質", carbs:"醣類"};
 function renderAdvice(){
   const {food, ob, profile:p} = state;
   const miss = [];
@@ -198,40 +208,62 @@ function renderAdvice(){
   $("advMissing").innerHTML = miss.length ? "請先完成" + miss.join("與") + "，再回來查看用餐建議。" : "";
   $("advBody").hidden = miss.length > 0;
   if(miss.length) return;
+  const cut = $("goalCut").checked, bulk = $("goalBulk").checked;
   const bmr = 10*p.weight + 6.25*p.height - 5*p.age - 78;
   const af = p.exercise===0 ? 1.2 : p.exercise<=2 ? 1.375 : p.exercise<=5 ? 1.55 : 1.725;
   const tdee = Math.round(bmr*af);
+  const adj = cut ? RULES.goal.cut : bulk ? RULES.goal.bulk : 0;
+  let target = Math.round(tdee*(1+adj)), floored = false;
+  if(cut && target < bmr){ target = Math.round(bmr); floored = true; }
   const eaten = Math.max(0, parseFloat($("eaten").value) || 0);
-  const kcal = food.calories, after = eaten + kcal, share = kcal/tdee;
-  const heavy = ["過重","肥胖"].includes(ob.prediction);
-  const lim = heavy ? RULES.heavy : RULES.normal;
-  const n = food.nutrition, e = {p:n.protein*4, f:n.fat*9, c:n.carbs*4};
-  const et = (e.p+e.f+e.c) || 1;
+  const kcal = food.calories, after = eaten + kcal, share = kcal/target;
+  const g = {};
+  for(const k in RULES.macro){
+    const [lo,hi] = RULES.macro[k], c = RULES.kcalPerG[k];
+    g[k] = {lo:Math.round(target*lo/c), hi:Math.round(target*hi/c), meal:food.nutrition[k]};
+  }
   const pct = x => Math.round(x*100) + "%";
-  let level = 0;
-  if(share > lim.caution || after > tdee*RULES.dayOver) level = 2;
-  else if(share > lim.ok || after > tdee) level = 1;
-  const reasons = [
-    "這餐約 " + kcal + " 大卡，占估計每日需求的 " + pct(share) + "；單餐參考上限為 " + pct(lim.ok) + "（體型預測為「" + ob.prediction + "」，採" + (heavy?"較嚴格":"一般") + "比例）。"
-  ];
-  if(eaten > 0) reasons.push("加上今天已攝取的熱量，合計約 " + after + " 大卡，為每日需求的 " + pct(after/tdee) + "。");
-  if(e.f/et > RULES.fatMax) reasons.push("脂肪占這餐熱量的 " + pct(e.f/et) + "，高於參考值 " + pct(RULES.fatMax) + "。");
-  if(e.p/et < RULES.proMin) reasons.push("蛋白質僅占這餐熱量的 " + pct(e.p/et) + "，低於參考值 " + pct(RULES.proMin) + "。");
-  if(ob.prediction==="體重過輕" && share < .2) reasons.push("預測為體重過輕，這餐熱量占比偏低，不需要刻意減少份量。");
+  let level = 0; const reasons = [];
+  const up = l => { level = Math.max(level, l); };
+  reasons.push("每日代謝約 " + tdee + " 大卡" + (adj ? "，" + (cut?"減脂":"增肌") + "目標調整為 " + target + " 大卡" : "") + "；這餐 " + kcal + " 大卡，占每日目標的 " + pct(share) + "（單餐參考 " + pct(RULES.kcalOk) + " 以內）。");
+  if(floored) reasons.push("減脂目標已限制為不低於基礎代謝率（約 " + Math.round(bmr) + " 大卡）。");
+  if(share > RULES.kcalCaution) up(2); else if(share > RULES.kcalOk) up(1);
+  if(eaten > 0){
+    reasons.push("加上今天已攝取的熱量，合計約 " + after + " 大卡，為每日目標的 " + pct(after/target) + "。");
+    if(after > target*RULES.dayOver) up(2); else if(after > target) up(1);
+  }
+  for(const k in g){
+    const r = g[k].meal / g[k].hi;
+    if(r > RULES.macroOk){
+      up(r > RULES.macroCaution ? 2 : 1);
+      reasons.push(NAMES[k] + " " + g[k].meal + " g，占每日上限（" + g[k].hi + " g）的 " + pct(r) + "，" + (r > RULES.macroCaution ? "明顯" : "略") + "偏高。");
+    }
+  }
+  if(bulk){
+    const need = g.protein.hi/3*RULES.bulkProteinMin;
+    if(g.protein.meal < need){ up(1); reasons.push("增肌期間，這餐蛋白質 " + g.protein.meal + " g，低於參考值 " + Math.round(need) + " g。"); }
+  }
+  if(cut && ob.prediction === "體重過輕") reasons.push("體型預測為體重過輕，減脂目標可能不適合，建議先與醫師或營養師討論。");
+  if(!cut && ["過重","肥胖"].includes(ob.prediction)) reasons.push("體型預測為「" + ob.prediction + "」；若有減脂需求，可勾選上方「減脂」，目標熱量會重新估算。");
+  if(level === 0) reasons.push("三大營養素的克數都在單餐參考範圍內。");
   const labels = ["適合","留意","建議調整"];
-  const sums = ["依目前資料，這餐在參考範圍內。","這餐略高於參考範圍，可考慮減量，或調整其他餐次。","這餐明顯高於參考範圍，建議減量或改選熱量較低的餐點。"];
+  const sums = ["依目前資料，這餐在參考範圍內。","這餐略高於參考範圍，可考慮減量，或調整其他餐次。","這餐明顯高於參考範圍，建議減量或改選較合適的餐點。"];
   const tag = $("advTag");
   tag.textContent = labels[level];
   tag.className = "tag" + (level ? " lv" + level : "");
   $("advSummary").textContent = food.food_name + "：" + sums[level];
-  const facts = [["這餐熱量", kcal + " 大卡"], ["估計每日需求", tdee + " 大卡"], ["吃完後今日累計", after + " 大卡"], ["今日剩餘額度", Math.max(0, tdee-after) + " 大卡"]];
-  $("advFacts").replaceChildren(...facts.flatMap(([k,v])=>{
+  const facts = [["每日代謝熱量", tdee + " 大卡"], ["每日目標熱量", target + " 大卡"], ["吃完後今日累計", after + " 大卡"], ["今日剩餘額度", Math.max(0, target-after) + " 大卡"]];
+  $("advFacts").replaceChildren(...facts.flatMap(([k,v]) => {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
-    dt.textContent = k; dd.textContent = v; return [dt,dd];
+    dt.textContent = k; dd.textContent = v; return [dt, dd];
   }));
-  $("advReasons").replaceChildren(...reasons.map(t=>{ const li = document.createElement("li"); li.textContent = t; return li; }));
+  $("advTable").innerHTML = "<tr><th>營養素</th><th>每日建議（g）</th><th>這餐（g）</th><th>占每日上限</th></tr>" +
+    Object.keys(g).map(k => "<tr><td>" + NAMES[k] + "</td><td>" + g[k].lo + "–" + g[k].hi + "</td><td>" + g[k].meal + "</td><td>" + pct(g[k].meal/g[k].hi) + "</td></tr>").join("");
+  $("advReasons").replaceChildren(...reasons.map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
 }
 $("eaten").addEventListener("input", renderAdvice);
+$("goalCut").addEventListener("change", () => { if($("goalCut").checked) $("goalBulk").checked = false; renderAdvice(); });
+$("goalBulk").addEventListener("change", () => { if($("goalBulk").checked) $("goalCut").checked = false; renderAdvice(); });
 addEventListener("hashchange", route); route();
 
 /* ---- 功能一：食物辨識 ---- */
