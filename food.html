@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>食物與體型分析</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f2f6f4;--surface:#fff;--ink:#16302b;--muted:#5d726c;--line:#d6e0dc;--accent:#2f7d5b;--accent-ink:#fff;--protein:#2f7d5b;--fat:#e0a93b;--carbs:#3c6fb6;--warn:#b4533a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a17;--surface:#172622;--ink:#e6f0ec;--muted:#9bb2aa;--line:#2a3d37;--accent:#5bbd92;--accent-ink:#0b1713;--protein:#5bbd92;--fat:#e6b653;--carbs:#6f9ee0;--warn:#e08a72}}
+:root[data-theme="dark"]{--bg:#0f1a17;--surface:#172622;--ink:#e6f0ec;--muted:#9bb2aa;--line:#2a3d37;--accent:#5bbd92;--accent-ink:#0b1713;--protein:#5bbd92;--fat:#e6b653;--carbs:#6f9ee0;--warn:#e08a72}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.65}
+.wrap{max-width:720px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:.02em}
+.sub{color:var(--muted);margin:0 0 20px}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:24px}
+nav a{padding:10px 16px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:3px solid transparent;margin-bottom:-1px}
+nav a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
+nav a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+section[hidden]{display:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.drop{display:block;border:2px dashed var(--line);border-radius:10px;padding:28px 16px;text-align:center;cursor:pointer;color:var(--muted)}
+.drop:hover{border-color:var(--accent)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+#preview{max-width:100%;max-height:260px;border-radius:8px;display:none;margin:0 auto}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px}
+button.primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:11px 22px;font:inherit;font-weight:700;cursor:pointer}
+button.primary:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.field label{display:block;font-weight:500;margin-bottom:4px}
+.field input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.field small{color:var(--muted)}
+.result{margin-top:20px}
+.result[hidden]{display:none}
+.err{margin-top:16px;color:var(--warn);font-weight:500}
+.kcal{font-size:2.6rem;font-weight:700;line-height:1.1}
+.kcal span{font-size:1rem;font-weight:400;color:var(--muted);margin-left:4px}
+.food-name{font-size:1.3rem;font-weight:700;margin:0 0 6px}
+.nutri{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.legend{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.legend li{display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none}
+.legend b{margin-left:auto;padding-left:18px}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:7px}
+.tag{display:inline-block;padding:2px 12px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1.2rem}
+.note{color:var(--muted);font-size:.85rem;margin-top:28px}
+.mock{font-size:.8rem;color:var(--muted);margin-top:12px}
+@media (max-width:520px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>食物與體型分析</h1>
+  <p class="sub">拍一張餐點，或填寫生活型態，看看分析結果。</p>
+  <nav aria-label="功能切換">
+    <a href="#food" id="tab-food">食物辨識</a>
+    <a href="#obesity" id="tab-obesity">體型預測</a>
+  </nav>
+
+  <section id="page-food" aria-labelledby="tab-food">
+    <div class="panel">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        <span id="dropText">點擊選擇食物照片</span>
+        <img id="preview" alt="已選擇的食物照片">
+      </label>
+      <div class="row"><button class="primary" id="btnFood" disabled>辨識這道餐點</button></div>
+      <div class="err" id="errFood" role="alert"></div>
+    </div>
+    <div class="result panel" id="resFood" hidden>
+      <p class="food-name" id="fName"></p>
+      <div class="kcal"><span id="fKcal" style="font-size:inherit;font-weight:inherit;color:inherit;margin:0"></span><span>大卡</span></div>
+      <div class="nutri">
+        <svg id="pie" width="170" height="170" viewBox="0 0 170 170" role="img" aria-label="三大營養素熱量占比圓餅圖"></svg>
+        <ul class="legend" id="legend"></ul>
+      </div>
+      <div class="mock" id="mockFood"></div>
+    </div>
+  </section>
+
+  <section id="page-obesity" aria-labelledby="tab-obesity" hidden>
+    <form class="panel" id="form" novalidate>
+      <div class="grid">
+        <div class="field"><label for="age">年齡</label><input id="age" type="number" min="5" max="120" value="30" required><small>歲</small></div>
+        <div class="field"><label for="height">身高</label><input id="height" type="number" min="80" max="250" value="170" required><small>公分</small></div>
+        <div class="field"><label for="weight">體重</label><input id="weight" type="number" min="20" max="300" value="65" required><small>公斤</small></div>
+        <div class="field"><label for="exercise">每週運動次數</label><input id="exercise" type="number" min="0" max="21" value="2" required><small>次</small></div>
+        <div class="field"><label for="sleep">每日睡眠時數</label><input id="sleep" type="number" min="1" max="16" step="0.5" value="7" required><small>小時</small></div>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="btnOb">開始預測</button></div>
+      <div class="err" id="errOb" role="alert"></div>
+    </form>
+    <div class="result panel" id="resOb" hidden>
+      <div>預測結果　<span class="tag" id="oPred"></span></div>
+      <div class="bar" aria-hidden="true"><i id="oBar" style="width:0"></i></div>
+      <div>模型信心：<b id="oProb"></b></div>
+      <div class="mock" id="mockOb"></div>
+    </div>
+  </section>
+
+  <p class="note">結果僅供參考，不是醫療診斷。若有健康疑慮，請諮詢醫師或營養師。</p>
+</div>
+
+<script>
+/* ===== API 設定：串接真實後端時只需修改這裡 ===== */
+const CONFIG = {
+  API_BASE: "",                 // 例如 "https://your-server.com"，同網域可留空
+  ENDPOINTS: { food: "/api/food", obesity: "/api/obesity" },
+  USE_MOCK: true,               // 後端完成後改成 false
+  TIMEOUT_MS: 15000
+};
+/* ============================================== */
+
+const $ = id => document.getElementById(id);
+
+/* ---- Mock 資料 ---- */
+const MOCK_FOODS = [
+  {food_name:"雞腿便當",calories:780,nutrition:{protein:32,fat:28,carbs:95}},
+  {food_name:"牛肉麵",calories:650,nutrition:{protein:30,fat:20,carbs:84}},
+  {food_name:"蔬菜沙拉",calories:210,nutrition:{protein:9,fat:11,carbs:18}},
+  {food_name:"滷肉飯",calories:520,nutrition:{protein:15,fat:24,carbs:62}}
+];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function mockFood(){
+  await sleep(900);
+  return MOCK_FOODS[Math.floor(Math.random()*MOCK_FOODS.length)];
+}
+async function mockObesity(d){
+  await sleep(700);
+  const bmi = d.weight/Math.pow(d.height/100,2);
+  const prediction = bmi<18.5?"體重過輕":bmi<24?"正常":bmi<27?"過重":"肥胖";
+  const probability = Math.min(.97,Math.max(.55,.6+Math.abs(bmi-22)/30));
+  return {prediction,probability:Math.round(probability*100)/100};
+}
+
+/* ---- API 呼叫 ---- */
+async function callApi(key, body, isForm){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), CONFIG.TIMEOUT_MS);
+  try{
+    const res = await fetch(CONFIG.API_BASE + CONFIG.ENDPOINTS[key], {
+      method:"POST", signal:ctrl.signal,
+      headers: isForm ? undefined : {"Content-Type":"application/json"},
+      body: isForm ? body : JSON.stringify(body)
+    });
+    if(!res.ok) throw new Error("伺服器回應錯誤（" + res.status + "）");
+    return await res.json();
+  }finally{ clearTimeout(t); }
+}
+
+/* ---- 分頁 ---- */
+function route(){
+  const p = location.hash === "#obesity" ? "obesity" : "food";
+  $("page-food").hidden = p !== "food";
+  $("page-obesity").hidden = p !== "obesity";
+  $("tab-food").removeAttribute("aria-current");
+  $("tab-obesity").removeAttribute("aria-current");
+  $("tab-"+p).setAttribute("aria-current","page");
+}
+addEventListener("hashchange", route); route();
+
+/* ---- 功能一：食物辨識 ---- */
+let imgFile = null;
+$("file").addEventListener("change", e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  if(!f.type.startsWith("image/")){ $("errFood").textContent="請選擇圖片檔案。"; return; }
+  imgFile = f; $("errFood").textContent="";
+  const r = new FileReader();
+  r.onload = () => { $("preview").src = r.result; $("preview").style.display="block"; $("dropText").textContent="更換照片"; };
+  r.readAsDataURL(f);
+  $("btnFood").disabled = false;
+});
+
+function drawPie(n){
+  const parts = [
+    {k:"蛋白質",g:n.protein,c:"var(--protein)",kcal:n.protein*4},
+    {k:"脂肪",g:n.fat,c:"var(--fat)",kcal:n.fat*9},
+    {k:"碳水化合物",g:n.carbs,c:"var(--carbs)",kcal:n.carbs*4}
+  ];
+  const total = parts.reduce((a,b)=>a+b.kcal,0) || 1;
+  const R=60, C=2*Math.PI*R; let off=0, svg="";
+  parts.forEach(p=>{
+    const len = p.kcal/total*C;
+    svg += `<circle cx="85" cy="85" r="${R}" fill="none" stroke="${p.c}" stroke-width="34" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 85 85)"/>`;
+    off += len;
+  });
+  $("pie").innerHTML = svg;
+  $("legend").innerHTML = parts.map(p =>
+    `<li><span class="dot" style="background:${p.c}"></span>${p.k}<b>${p.g} g（${Math.round(p.kcal/total*100)}%）</b></li>`).join("");
+}
+
+$("btnFood").addEventListener("click", async ()=>{
+  if(!imgFile) return;
+  const btn=$("btnFood"); btn.disabled=true; btn.textContent="辨識中…";
+  $("errFood").textContent=""; $("resFood").hidden=true;
+  try{
+    let data;
+    if(CONFIG.USE_MOCK){ data = await mockFood(); }
+    else{ const fd=new FormData(); fd.append("image", imgFile); data = await callApi("food", fd, true); }
+    $("fName").textContent = data.food_name;
+    $("fKcal").textContent = data.calories;
+    drawPie(data.nutrition);
+    $("mockFood").textContent = CONFIG.USE_MOCK ? "目前為示範資料，尚未連接辨識模型。" : "";
+    $("resFood").hidden = false;
+  }catch(err){
+    $("errFood").textContent = "辨識失敗：" + (err.name==="AbortError" ? "連線逾時，請稍後再試。" : err.message);
+  }finally{ btn.disabled=false; btn.textContent="辨識這道餐點"; }
+});
+
+/* ---- 功能二：體型預測 ---- */
+$("form").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const ids = ["age","height","weight","exercise","sleep"];
+  const d = {};
+  for(const id of ids){
+    const el=$(id); const v=parseFloat(el.value);
+    if(Number.isNaN(v) || v<+el.min || v>+el.max){
+      $("errOb").textContent = "請檢查欄位：數值需介於 " + el.min + " 到 " + el.max + "。";
+      el.focus(); return;
+    }
+    d[id]=v;
+  }
+  const body = {age:d.age,height:d.height,weight:d.weight,exercise_per_week:d.exercise,sleep_hours:d.sleep};
+  const btn=$("btnOb"); btn.disabled=true; btn.textContent="預測中…";
+  $("errOb").textContent=""; $("resOb").hidden=true;
+  try{
+    const data = CONFIG.USE_MOCK ? await mockObesity(d) : await callApi("obesity", body, false);
+    $("oPred").textContent = data.prediction;
+    $("oProb").textContent = Math.round(data.probability*100) + "%";
+    $("oBar").style.width = Math.round(data.probability*100) + "%";
+    $("mockOb").textContent = CONFIG.USE_MOCK ? "目前為示範資料（以身體質量指數粗略模擬），尚未連接預測模型。" : "";
+    $("resOb").hidden = false;
+  }catch(err){
+    $("errOb").textContent = "預測失敗：" + (err.name==="AbortError" ? "連線逾時，請稍後再試。" : err.message);
+  }finally{ btn.disabled=false; btn.textContent="開始預測"; }
+});
+</script>
+</body>
+</html>
