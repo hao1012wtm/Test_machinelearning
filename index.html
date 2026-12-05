@@ -48,6 +48,9 @@ button.primary:disabled{opacity:.45;cursor:not-allowed}
 .tag{display:inline-block;padding:2px 12px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1.2rem}
 .note{color:var(--muted);font-size:.85rem;margin-top:28px}
 .mock{font-size:.8rem;color:var(--muted);margin-top:12px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:16px 0}.facts dt{color:var(--muted)}.facts dd{margin:0;font-weight:500;text-align:right}
+.reasons{padding-left:1.2em;margin:0}.reasons li{margin-bottom:6px}
+.tag.lv1{background:var(--fat);color:#16302b}.tag.lv2{background:var(--warn);color:var(--accent-ink)}
 @media (max-width:520px){.grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s}}
 </style>
@@ -59,6 +62,7 @@ button.primary:disabled{opacity:.45;cursor:not-allowed}
   <nav aria-label="功能切換">
     <a href="#food" id="tab-food">食物辨識</a>
     <a href="#obesity" id="tab-obesity">體型預測</a>
+    <a href="#advice" id="tab-advice">用餐建議</a>
   </nav>
 
   <section id="page-food" aria-labelledby="tab-food">
@@ -99,6 +103,20 @@ button.primary:disabled{opacity:.45;cursor:not-allowed}
       <div class="bar" aria-hidden="true"><i id="oBar" style="width:0"></i></div>
       <div>模型信心：<b id="oProb"></b></div>
       <div class="mock" id="mockOb"></div>
+    </div>
+  </section>
+
+  <section id="page-advice" aria-labelledby="tab-advice" hidden>
+    <div class="panel">
+      <div id="advMissing"></div>
+      <div id="advBody" hidden>
+        <div class="field" style="max-width:260px"><label for="eaten">今天已攝取熱量</label><input id="eaten" type="number" min="0" max="10000" value="0"><small>大卡，還沒吃可填 0</small></div>
+        <div style="margin-top:20px"><span class="tag" id="advTag"></span></div>
+        <p id="advSummary" style="font-weight:500;margin:10px 0 0"></p>
+        <dl class="facts" id="advFacts"></dl>
+        <ul class="reasons" id="advReasons"></ul>
+        <p class="mock">每日需求以 Mifflin-St Jeor 公式搭配運動量估算；因未收集性別，取男女係數平均，會有誤差。判斷門檻可在程式的 RULES 調整。</p>
+      </div>
     </div>
   </section>
 
@@ -154,13 +172,66 @@ async function callApi(key, body, isForm){
 
 /* ---- 分頁 ---- */
 function route(){
-  const p = location.hash === "#obesity" ? "obesity" : "food";
-  $("page-food").hidden = p !== "food";
-  $("page-obesity").hidden = p !== "obesity";
-  $("tab-food").removeAttribute("aria-current");
-  $("tab-obesity").removeAttribute("aria-current");
-  $("tab-"+p).setAttribute("aria-current","page");
+  const h = location.hash.slice(1);
+  const p = ["food","obesity","advice"].includes(h) ? h : "food";
+  ["food","obesity","advice"].forEach(k=>{
+    $("page-"+k).hidden = k !== p;
+    const t = $("tab-"+k);
+    if(k===p) t.setAttribute("aria-current","page"); else t.removeAttribute("aria-current");
+  });
+  if(p==="advice") renderAdvice();
 }
+
+/* ---- 功能三：用餐建議（規則式，門檻可調） ---- */
+const state = {food:null, ob:null, profile:null};
+const RULES = {
+  normal:{ok:.35, caution:.45},   // 單餐占每日需求的比例上限（一般）
+  heavy:{ok:.30, caution:.40},    // 預測為過重／肥胖時採較嚴格比例
+  dayOver:1.1,                    // 今日累計超過每日需求的倍數視為明顯偏高
+  fatMax:.35, proMin:.10          // 脂肪、蛋白質占熱量的參考範圍
+};
+function renderAdvice(){
+  const {food, ob, profile:p} = state;
+  const miss = [];
+  if(!food) miss.push('<a href="#food">食物辨識</a>');
+  if(!ob) miss.push('<a href="#obesity">體型預測</a>');
+  $("advMissing").innerHTML = miss.length ? "請先完成" + miss.join("與") + "，再回來查看用餐建議。" : "";
+  $("advBody").hidden = miss.length > 0;
+  if(miss.length) return;
+  const bmr = 10*p.weight + 6.25*p.height - 5*p.age - 78;
+  const af = p.exercise===0 ? 1.2 : p.exercise<=2 ? 1.375 : p.exercise<=5 ? 1.55 : 1.725;
+  const tdee = Math.round(bmr*af);
+  const eaten = Math.max(0, parseFloat($("eaten").value) || 0);
+  const kcal = food.calories, after = eaten + kcal, share = kcal/tdee;
+  const heavy = ["過重","肥胖"].includes(ob.prediction);
+  const lim = heavy ? RULES.heavy : RULES.normal;
+  const n = food.nutrition, e = {p:n.protein*4, f:n.fat*9, c:n.carbs*4};
+  const et = (e.p+e.f+e.c) || 1;
+  const pct = x => Math.round(x*100) + "%";
+  let level = 0;
+  if(share > lim.caution || after > tdee*RULES.dayOver) level = 2;
+  else if(share > lim.ok || after > tdee) level = 1;
+  const reasons = [
+    "這餐約 " + kcal + " 大卡，占估計每日需求的 " + pct(share) + "；單餐參考上限為 " + pct(lim.ok) + "（體型預測為「" + ob.prediction + "」，採" + (heavy?"較嚴格":"一般") + "比例）。"
+  ];
+  if(eaten > 0) reasons.push("加上今天已攝取的熱量，合計約 " + after + " 大卡，為每日需求的 " + pct(after/tdee) + "。");
+  if(e.f/et > RULES.fatMax) reasons.push("脂肪占這餐熱量的 " + pct(e.f/et) + "，高於參考值 " + pct(RULES.fatMax) + "。");
+  if(e.p/et < RULES.proMin) reasons.push("蛋白質僅占這餐熱量的 " + pct(e.p/et) + "，低於參考值 " + pct(RULES.proMin) + "。");
+  if(ob.prediction==="體重過輕" && share < .2) reasons.push("預測為體重過輕，這餐熱量占比偏低，不需要刻意減少份量。");
+  const labels = ["適合","留意","建議調整"];
+  const sums = ["依目前資料，這餐在參考範圍內。","這餐略高於參考範圍，可考慮減量，或調整其他餐次。","這餐明顯高於參考範圍，建議減量或改選熱量較低的餐點。"];
+  const tag = $("advTag");
+  tag.textContent = labels[level];
+  tag.className = "tag" + (level ? " lv" + level : "");
+  $("advSummary").textContent = food.food_name + "：" + sums[level];
+  const facts = [["這餐熱量", kcal + " 大卡"], ["估計每日需求", tdee + " 大卡"], ["吃完後今日累計", after + " 大卡"], ["今日剩餘額度", Math.max(0, tdee-after) + " 大卡"]];
+  $("advFacts").replaceChildren(...facts.flatMap(([k,v])=>{
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; return [dt,dd];
+  }));
+  $("advReasons").replaceChildren(...reasons.map(t=>{ const li = document.createElement("li"); li.textContent = t; return li; }));
+}
+$("eaten").addEventListener("input", renderAdvice);
 addEventListener("hashchange", route); route();
 
 /* ---- 功能一：食物辨識 ---- */
@@ -202,6 +273,7 @@ $("btnFood").addEventListener("click", async ()=>{
     let data;
     if(CONFIG.USE_MOCK){ data = await mockFood(); }
     else{ const fd=new FormData(); fd.append("image", imgFile); data = await callApi("food", fd, true); }
+    state.food = data;
     $("fName").textContent = data.food_name;
     $("fKcal").textContent = data.calories;
     drawPie(data.nutrition);
@@ -230,6 +302,7 @@ $("form").addEventListener("submit", async e=>{
   $("errOb").textContent=""; $("resOb").hidden=true;
   try{
     const data = CONFIG.USE_MOCK ? await mockObesity(d) : await callApi("obesity", body, false);
+    state.ob = data; state.profile = d;
     $("oPred").textContent = data.prediction;
     $("oProb").textContent = Math.round(data.probability*100) + "%";
     $("oBar").style.width = Math.round(data.probability*100) + "%";
