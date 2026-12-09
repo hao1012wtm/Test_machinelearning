@@ -1,0 +1,5 @@
+-r ../image_recognition/requirements.txt
+-r ../obesity_prediction/requirements.txt
+fastapi
+uvicorn
+python-multipart

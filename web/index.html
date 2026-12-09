@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>食物與體型分析</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f2f6f4;--surface:#fff;--ink:#16302b;--muted:#5d726c;--line:#d6e0dc;--accent:#2f7d5b;--accent-ink:#fff;--protein:#2f7d5b;--fat:#e0a93b;--carbs:#3c6fb6;--warn:#b4533a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a17;--surface:#172622;--ink:#e6f0ec;--muted:#9bb2aa;--line:#2a3d37;--accent:#5bbd92;--accent-ink:#0b1713;--protein:#5bbd92;--fat:#e6b653;--carbs:#6f9ee0;--warn:#e08a72}}
+:root[data-theme="dark"]{--bg:#0f1a17;--surface:#172622;--ink:#e6f0ec;--muted:#9bb2aa;--line:#2a3d37;--accent:#5bbd92;--accent-ink:#0b1713;--protein:#5bbd92;--fat:#e6b653;--carbs:#6f9ee0;--warn:#e08a72}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.65}
+.wrap{max-width:720px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:.02em}
+.sub{color:var(--muted);margin:0 0 20px}
+nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:24px}
+nav a{padding:10px 16px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:3px solid transparent;margin-bottom:-1px}
+nav a[aria-current="page"]{color:var(--ink);border-color:var(--accent)}
+nav a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+section[hidden]{display:none}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.drop{display:block;border:2px dashed var(--line);border-radius:10px;padding:28px 16px;text-align:center;cursor:pointer;color:var(--muted)}
+.drop:hover{border-color:var(--accent)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+#preview{max-width:100%;max-height:260px;border-radius:8px;display:none;margin:0 auto}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px}
+button.primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:11px 22px;font:inherit;font-weight:700;cursor:pointer}
+button.primary:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.field label{display:block;font-weight:500;margin-bottom:4px}
+.field input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.field small{color:var(--muted)}
+.result{margin-top:20px}
+.result[hidden]{display:none}
+.err{margin-top:16px;color:var(--warn);font-weight:500}
+.kcal{font-size:2.6rem;font-weight:700;line-height:1.1}
+.kcal span{font-size:1rem;font-weight:400;color:var(--muted);margin-left:4px}
+.food-name{font-size:1.3rem;font-weight:700;margin:0 0 6px}
+.nutri{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.legend{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.legend li{display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none}
+.legend b{margin-left:auto;padding-left:18px}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:7px}
+.tag{display:inline-block;padding:2px 12px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1.2rem}
+.note{color:var(--muted);font-size:.85rem;margin-top:28px}
+.mock{font-size:.8rem;color:var(--muted);margin-top:12px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:16px 0}.facts dt{color:var(--muted)}.facts dd{margin:0;font-weight:500;text-align:right}
+.reasons{padding-left:1.2em;margin:0}.reasons li{margin-bottom:6px}
+.tag.lv1{background:var(--fat);color:#16302b}.tag.lv2{background:var(--warn);color:var(--accent-ink)}
+@media (max-width:520px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s}}
+.goals{border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:0;align-self:end}.goals legend{font-weight:500;padding:0 4px}.goals label{display:inline-block;margin-right:18px;font-weight:500;cursor:pointer}
+.tablewrap{overflow-x:auto;margin:6px 0 16px}table.macro{width:100%;border-collapse:collapse;min-width:420px}table.macro th,table.macro td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}table.macro th:first-child,table.macro td:first-child{text-align:left}table.macro th{color:var(--muted);font-weight:500}
+table.macro input,#pick{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}table.macro input{width:84px}#pick{flex:1;min-width:180px}
+table.macro button{background:none;border:0;color:var(--muted);cursor:pointer;font-size:1rem}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 12px;font:inherit;cursor:pointer}.sec{margin:18px 0 8px;font-size:1rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>食物與體型分析</h1>
+  <p class="sub">拍一張餐點，或填寫生活型態，看看分析結果。</p>
+  <nav aria-label="功能切換">
+    <a href="#food" id="tab-food">食物辨識</a>
+    <a href="#obesity" id="tab-obesity">體型預測</a>
+    <a href="#advice" id="tab-advice">用餐建議</a>
+  </nav>
+
+  <section id="page-food" aria-labelledby="tab-food">
+    <div class="panel">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        <span id="dropText">點擊選擇食物照片</span>
+        <img id="preview" alt="已選擇的食物照片">
+      </label>
+      <div class="row"><button class="primary" id="btnFood" disabled>辨識這道餐點</button></div>
+      <div class="err" id="errFood" role="alert"></div>
+    </div>
+    <div class="result panel" id="resFood" hidden>
+      <div id="fWarn"></div>
+      <div class="tablewrap"><table class="macro" id="fTable"></table></div>
+      <div class="row"><button class="primary" id="btnRecalc">依公克數重新計算</button></div>
+      <div class="row" id="fCands"></div>
+      <div class="row"><select id="pick" aria-label="選擇菜色"></select><button class="primary" id="btnReplace">換成這道菜</button><button class="primary" id="btnAdd">加入這道菜</button></div>
+      <div class="kcal" style="margin-top:20px"><span id="fKcal" style="font-size:inherit;font-weight:inherit;color:inherit;margin:0"></span><span>大卡（合計）</span></div>
+      <div class="nutri">
+        <svg id="pie" width="170" height="170" viewBox="0 0 170 170" role="img" aria-label="三大營養素熱量占比圓餅圖"></svg>
+        <ul class="legend" id="legend"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="page-obesity" aria-labelledby="tab-obesity" hidden>
+    <form class="panel" id="form" novalidate>
+      <div id="obFields"></div>
+      <div class="row"><button class="primary" type="submit" id="btnOb">開始預測</button></div>
+      <div class="err" id="errOb" role="alert"></div>
+    </form>
+    <div class="result panel" id="resOb" hidden>
+      <div>預測結果　<span class="tag" id="oPred"></span></div>
+      <div class="bar" aria-hidden="true"><i id="oBar" style="width:0"></i></div>
+      <div>有風險機率：<b id="oProb"></b></div>
+      <div class="mock" id="mockOb"></div>
+    </div>
+  </section>
+
+  <section id="page-advice" aria-labelledby="tab-advice" hidden>
+    <div class="panel">
+      <div id="advMissing"></div>
+      <div id="advBody" hidden>
+        <div class="grid">
+          <div class="field"><label for="advHeight">身高（選填）</label><input id="advHeight" type="number" min="80" max="250" placeholder="例如 170"><small>公分</small></div>
+          <div class="field"><label for="advWeight">體重（選填）</label><input id="advWeight" type="number" min="20" max="300" placeholder="例如 65"><small>公斤</small></div>
+        </div>
+        <p class="mock" style="margin:8px 0 0">沒有填寫時，只依這餐三大營養素的占比判斷；兩項都填寫後，會估算每日熱量與各營養素克數。</p>
+        <div class="grid" id="advFull" hidden style="margin-top:14px">
+          <div class="field"><label for="eaten">今天已攝取熱量</label><input id="eaten" type="number" min="0" max="10000" value="0"><small>大卡，還沒吃可填 0</small></div>
+          <fieldset class="goals"><legend>目標（可擇一）</legend><label><input type="checkbox" id="goalCut"> 減脂</label><label><input type="checkbox" id="goalBulk"> 增肌</label></fieldset>
+        </div>
+        <div style="margin-top:20px"><span class="tag" id="advTag"></span></div>
+        <p id="advSummary" style="font-weight:500;margin:10px 0 0"></p>
+        <dl class="facts" id="advFacts"></dl>
+        <div class="tablewrap"><table class="macro" id="advTable"></table></div>
+        <ul class="reasons" id="advReasons"></ul>
+        <p class="mock">每日代謝以 Mifflin-St Jeor 公式搭配運動量估算，依體型預測表單填的性別與運動頻率計算，仍有個體誤差。三大營養素比例採衛福部建議（蛋白質 10–20%、脂質 20–30%、醣類 50–60%）；減脂 −15%、增肌 +10% 與各項判斷門檻為自訂假設，只看占比時，偏離建議範圍超過 5 個百分點為留意、超過 15 個百分點為建議調整。可在程式的 RULES 調整。</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="note">結果僅供參考，不是醫療診斷。若有健康疑慮，請諮詢醫師或營養師。</p>
+</div>
+
+<script>
+/* ===== API 設定：串接真實後端時只需修改這裡 ===== */
+const CONFIG = {
+  API_BASE: "",                 // 前後端同一個伺服器時留空；分開部署則填後端網址
+  ENDPOINTS: { food: "/api/food", recalc: "/api/food/recalc", foods: "/api/foods", obesity: "/api/obesity" },
+  TIMEOUT_MS: 30000
+};
+/* ============================================== */
+
+const $ = id => document.getElementById(id);
+
+/* ---- API 呼叫 ---- */
+async function callApi(key, body, isForm){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), CONFIG.TIMEOUT_MS);
+  try{
+    const res = await fetch(CONFIG.API_BASE + CONFIG.ENDPOINTS[key], {
+      method:"POST", signal:ctrl.signal,
+      headers: isForm ? undefined : {"Content-Type":"application/json"},
+      body: isForm ? body : JSON.stringify(body)
+    });
+    if(!res.ok) throw new Error("伺服器回應錯誤（" + res.status + "）");
+    return await res.json();
+  }finally{ clearTimeout(t); }
+}
+
+/* ---- 分頁 ---- */
+function route(){
+  const h = location.hash.slice(1);
+  const p = ["food","obesity","advice"].includes(h) ? h : "food";
+  ["food","obesity","advice"].forEach(k=>{
+    $("page-"+k).hidden = k !== p;
+    const t = $("tab-"+k);
+    if(k===p) t.setAttribute("aria-current","page"); else t.removeAttribute("aria-current");
+  });
+  if(p==="advice") renderAdvice();
+}
+
+/* ---- 功能三：用餐建議（依衛福部三大營養素比例，門檻可調） ---- */
+const state = {food:null, ob:null, profile:null};
+const RULES = {
+  macro:{protein:[.10,.20], fat:[.20,.30], carbs:[.50,.60]},  // 占每日熱量比例（衛福部建議）
+  kcalPerG:{protein:4, fat:9, carbs:4},
+  goal:{cut:-0.15, bulk:0.10},    // 減脂／增肌時對每日熱量的調整（自訂假設）
+  kcalOk:.35, kcalCaution:.45,    // 單餐熱量占每日目標的比例
+  macroOk:.40, macroCaution:.55,  // 單餐營養素克數占每日上限的比例
+  bulkProteinMin:.8,              // 增肌時，單餐蛋白質至少達「每日上限÷3」的比例
+  ratioTol:.05, ratioCaution:.15,  // 只看占比時，偏離建議範圍的幅度（0.05 = 5 個百分點）
+  dayOver:1.1  // 今日累計超過目標的倍數視為明顯偏高
+};
+const NAMES = {protein:"蛋白質", fat:"脂質", carbs:"醣類"};
+function renderAdvice(){
+  const {food, ob, profile:p} = state;
+  const miss = [];
+  if(!food) miss.push('<a href="#food">食物辨識</a>');
+  if(!ob) miss.push('<a href="#obesity">體型預測</a>');
+  $("advMissing").innerHTML = miss.length ? "請先完成" + miss.join("與") + "，再回來查看用餐建議。" : "";
+  $("advBody").hidden = miss.length > 0;
+  if(miss.length) return;
+  if(!(food.calories > 0)){ $("advMissing").textContent = "這餐沒有可用的營養資料，無法判斷；缺份量的菜請回到食物辨識輸入公克數。"; $("advBody").hidden = true; return; }
+  const h = parseFloat($("advHeight").value), w = parseFloat($("advWeight").value);
+  const full = h >= 80 && h <= 250 && w >= 20 && w <= 300;
+  $("advFull").hidden = !full;
+  const pct = x => Math.round(x*100) + "%";
+  const n = food.nutrition, kcal = food.calories;
+  const en = {protein:n.protein*4, fat:n.fat*9, carbs:n.carbs*4};
+  const et = (en.protein + en.fat + en.carbs) || 1;
+  let level = 0; const reasons = [];
+  const up = l => { level = Math.max(level, l); };
+  if(food.partial) reasons.push("部分菜色沒有營養資料，未計入這餐的判斷。");
+  let facts, head, rows;
+  if(full){
+    const cut = $("goalCut").checked, bulk = $("goalBulk").checked;
+    const bmr = 10*w + 6.25*h - 5*p.Age + (p.Gender === "Male" ? 5 : -161);
+    const af = [1.2, 1.375, 1.55, 1.725][Math.min(3, Math.max(0, Math.round(p.FAF)))];
+    const tdee = Math.round(bmr*af);
+    const adj = cut ? RULES.goal.cut : bulk ? RULES.goal.bulk : 0;
+    let target = Math.round(tdee*(1+adj)), floored = false;
+    if(cut && target < bmr){ target = Math.round(bmr); floored = true; }
+    const eaten = Math.max(0, parseFloat($("eaten").value) || 0);
+    const after = eaten + kcal, share = kcal/target;
+    const g = {};
+    for(const k in RULES.macro){
+      const [lo,hi] = RULES.macro[k], c = RULES.kcalPerG[k];
+      g[k] = {lo:Math.round(target*lo/c), hi:Math.round(target*hi/c), meal:n[k]};
+    }
+    reasons.push("每日代謝約 " + tdee + " 大卡" + (adj ? "，" + (cut?"減脂":"增肌") + "目標調整為 " + target + " 大卡" : "") + "；這餐 " + kcal + " 大卡，占每日目標的 " + pct(share) + "（單餐參考 " + pct(RULES.kcalOk) + " 以內）。");
+    if(floored) reasons.push("減脂目標已限制為不低於基礎代謝率（約 " + Math.round(bmr) + " 大卡）。");
+    if(share > RULES.kcalCaution) up(2); else if(share > RULES.kcalOk) up(1);
+    if(eaten > 0){
+      reasons.push("加上今天已攝取的熱量，合計約 " + after + " 大卡，為每日目標的 " + pct(after/target) + "。");
+      if(after > target*RULES.dayOver) up(2); else if(after > target) up(1);
+    }
+    for(const k in g){
+      const r = g[k].meal / g[k].hi;
+      if(r > RULES.macroOk){
+        up(r > RULES.macroCaution ? 2 : 1);
+        reasons.push(NAMES[k] + " " + g[k].meal + " g，占每日上限（" + g[k].hi + " g）的 " + pct(r) + "，" + (r > RULES.macroCaution ? "明顯" : "略") + "偏高。");
+      }
+    }
+    if(bulk){
+      const need = g.protein.hi/3*RULES.bulkProteinMin;
+      if(g.protein.meal < need){ up(1); reasons.push("增肌期間，這餐蛋白質 " + g.protein.meal + " g，低於參考值 " + Math.round(need) + " g。"); }
+    }
+    if(!cut && ob.risk === 1) reasons.push("體型預測為「有過重／肥胖風險」；若有減脂需求，可勾選上方「減脂」，目標熱量會重新估算。");
+    if(level === 0) reasons.push("熱量與三大營養素的克數都在單餐參考範圍內。");
+    facts = [["每日代謝熱量", tdee + " 大卡"], ["每日目標熱量", target + " 大卡"], ["吃完後今日累計", after + " 大卡"], ["今日剩餘額度", Math.max(0, target-after) + " 大卡"]];
+    head = "<tr><th>營養素</th><th>每日建議（g）</th><th>這餐（g）</th><th>占每日上限</th></tr>";
+    rows = Object.keys(g).map(k => "<tr><td>" + NAMES[k] + "</td><td>" + g[k].lo + "–" + g[k].hi + "</td><td>" + g[k].meal + "</td><td>" + pct(g[k].meal/g[k].hi) + "</td></tr>");
+  }else{
+    reasons.push("未填寫身高體重，只依這餐三大營養素的熱量占比，對照衛福部建議範圍判斷；無法評估熱量是否適量。");
+    rows = [];
+    for(const k in RULES.macro){
+      const [lo,hi] = RULES.macro[k], r = en[k]/et;
+      const d = r > hi ? r-hi : r < lo ? lo-r : 0, dir = r > hi ? "高" : "低";
+      let st = "符合";
+      if(d > 0) st = (d > RULES.ratioTol ? "" : "略") + "偏" + dir;
+      if(d > RULES.ratioCaution) up(2); else if(d > RULES.ratioTol) up(1);
+      if(d > RULES.ratioTol) reasons.push(NAMES[k] + "占這餐熱量的 " + pct(r) + "，建議範圍為 " + pct(lo) + "–" + pct(hi) + "，" + (d > RULES.ratioCaution ? "明顯" : "") + "偏" + dir + "。");
+      rows.push("<tr><td>" + NAMES[k] + "</td><td>" + pct(lo) + "–" + pct(hi) + "</td><td>" + pct(r) + "</td><td>" + st + "</td></tr>");
+    }
+    if(ob.risk === 1) reasons.push("體型預測為「有過重／肥胖風險」；填寫身高體重並勾選減脂，可進一步估算每日熱量目標。");
+    if(level === 0) reasons.push("三大營養素占比都在建議範圍內（或僅略有偏離）。");
+    facts = [["這餐熱量", kcal + " 大卡"]];
+    head = "<tr><th>營養素</th><th>建議占比</th><th>這餐占比</th><th>狀態</th></tr>";
+  }
+  const labels = ["適合","留意","建議調整"];
+  const sums = ["依目前資料，這餐在參考範圍內。","這餐略高於參考範圍，可考慮減量，或調整其他餐次。","這餐明顯高於參考範圍，建議減量或改選較合適的餐點。"];
+  if(!full) sums[1] = "這餐的營養素占比略偏離建議範圍，可搭配其他餐次調整。", sums[2] = "這餐的營養素占比明顯偏離建議範圍，可考慮調整內容或搭配其他餐次。";
+  const tag = $("advTag");
+  tag.textContent = labels[level];
+  tag.className = "tag" + (level ? " lv" + level : "");
+  $("advSummary").textContent = food.food_name + "：" + sums[level];
+  $("advFacts").replaceChildren(...facts.flatMap(([k,v]) => {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; return [dt, dd];
+  }));
+  $("advTable").innerHTML = head + rows.join("");
+  $("advReasons").replaceChildren(...reasons.map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
+}
+$("eaten").addEventListener("input", renderAdvice);
+$("advHeight").addEventListener("input", renderAdvice);
+$("advWeight").addEventListener("input", renderAdvice);
+$("goalCut").addEventListener("change", () => { if($("goalCut").checked) $("goalBulk").checked = false; renderAdvice(); });
+$("goalBulk").addEventListener("change", () => { if($("goalBulk").checked) $("goalCut").checked = false; renderAdvice(); });
+addEventListener("hashchange", route); route();
+
+/* ---- 功能一：食物辨識 ---- */
+let imgFile = null;
+$("file").addEventListener("change", e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  if(!f.type.startsWith("image/")){ $("errFood").textContent="請選擇圖片檔案。"; return; }
+  imgFile = f; $("errFood").textContent="";
+  const r = new FileReader();
+  r.onload = () => { $("preview").src = r.result; $("preview").style.display="block"; $("dropText").textContent="更換照片"; };
+  r.readAsDataURL(f);
+  $("btnFood").disabled = false;
+});
+
+function drawPie(n){
+  const parts = [
+    {k:"蛋白質",g:n.protein,c:"var(--protein)",kcal:n.protein*4},
+    {k:"脂肪",g:n.fat,c:"var(--fat)",kcal:n.fat*9},
+    {k:"碳水化合物",g:n.carbs,c:"var(--carbs)",kcal:n.carbs*4}
+  ];
+  const total = parts.reduce((a,b)=>a+b.kcal,0) || 1;
+  const R=60, C=2*Math.PI*R; let off=0, svg="";
+  parts.forEach(p=>{
+    const len = p.kcal/total*C;
+    svg += `<circle cx="85" cy="85" r="${R}" fill="none" stroke="${p.c}" stroke-width="34" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 85 85)"/>`;
+    off += len;
+  });
+  $("pie").innerHTML = svg;
+  $("legend").innerHTML = parts.map(p =>
+    `<li><span class="dot" style="background:${p.c}"></span>${p.k}<b>${p.g} g（${Math.round(p.kcal/total*100)}%）</b></li>`).join("");
+}
+
+const esc = x => String(x ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dash = v => (v === null || v === undefined) ? "—" : v;
+let dishes = [];
+
+function renderFood(r){
+  dishes = r.foods; const t = r.total;
+  $("fTable").innerHTML = "<tr><th>菜名</th><th>公克</th><th>熱量</th><th>蛋白質</th><th>脂肪</th><th>碳水</th><th></th></tr>" +
+    dishes.map((f,i) => `<tr><td>${esc(f.name)}<br><small>信心 ${Math.round(f.confidence*100)}%</small></td>` +
+      `<td><input type="number" min="1" max="5000" data-i="${i}" value="${f.grams ?? ""}" placeholder="輸入" aria-label="${esc(f.name)}公克數"></td>` +
+      `<td>${dash(f.kcal)}</td><td>${dash(f.protein_g)}</td><td>${dash(f.fat_g)}</td><td>${dash(f.carb_g)}</td>` +
+      `<td><button data-del="${i}" aria-label="刪除${esc(f.name)}">✕</button></td></tr>`).join("");
+  const w = [];
+  if(r.uncertain.length) w.push("信心度偏低：" + r.uncertain.join("、") + "。若不正確，請從下方候選或選單改成正確的菜。");
+  if(r.no_nutrition.length) w.push("沒有營養資料、不計入合計：" + r.no_nutrition.join("、") + "（缺份量的菜請輸入公克數後重新計算）。");
+  $("fWarn").innerHTML = w.map(x => `<p class="err" style="margin:0 0 10px">${esc(x)}</p>`).join("");
+  $("fKcal").textContent = t.kcal;
+  drawPie({protein:t.protein_g, fat:t.fat_g, carbs:t.carb_g});
+  state.food = {food_name: dishes.map(f => f.name).join("、"), calories: t.kcal,
+                nutrition:{protein:t.protein_g, fat:t.fat_g, carbs:t.carb_g}, partial: r.no_nutrition.length > 0};
+  $("resFood").hidden = false;
+}
+const collect = () => dishes.map((f,i) => {
+  const v = parseFloat(document.querySelector(`input[data-i="${i}"]`).value);
+  return {name_en:f.name_en, grams:Number.isNaN(v) ? null : v, confidence:f.confidence};
+});
+async function recalc(list){
+  $("errFood").textContent = "";
+  if(!list.length){ $("resFood").hidden = true; dishes = []; state.food = null; return; }
+  try{ renderFood(await callApi("recalc", {foods:list}, false)); }
+  catch(err){ $("errFood").textContent = "計算失敗：" + (err.name==="AbortError" ? "連線逾時，請稍後再試。" : err.message); }
+}
+$("btnRecalc").addEventListener("click", () => recalc(collect()));
+$("btnReplace").addEventListener("click", () => $("pick").value && recalc([{name_en:$("pick").value, grams:null}]));
+$("btnAdd").addEventListener("click", () => $("pick").value && recalc([...collect(), {name_en:$("pick").value, grams:null}]));
+$("fTable").addEventListener("click", e => {
+  const i = e.target.dataset && e.target.dataset.del;
+  if(i !== undefined) recalc(collect().filter((_,k) => k !== +i));
+});
+$("fCands").addEventListener("click", e => {
+  const c = e.target.dataset && e.target.dataset.c;
+  if(c) recalc([{name_en:c, grams:null}]);
+});
+fetch(CONFIG.API_BASE + CONFIG.ENDPOINTS.foods).then(r => r.json()).then(list => {
+  $("pick").innerHTML = list.map(f => `<option value="${esc(f.name_en)}">${esc(f.name)}（${esc(f.name_en)}）` +
+    (f.has_nutrition ? `一份 ${f.portion_g} g／${Math.round(f.kcal)} 大卡` : "需輸入公克或暫無資料") + "</option>").join("");
+}).catch(() => {});
+
+$("btnFood").addEventListener("click", async () => {
+  if(!imgFile) return;
+  const btn = $("btnFood"); btn.disabled = true; btn.textContent = "辨識中…";
+  $("errFood").textContent = ""; $("resFood").hidden = true;
+  try{
+    const fd = new FormData(); fd.append("image", imgFile);
+    const r = await callApi("food", fd, true);
+    $("fCands").innerHTML = (r.candidates || []).length ? "<small>前幾名候選：</small>" +
+      r.candidates.map(c => `<button class="chip" data-c="${esc(c.name_en)}">${esc(c.name)} ${Math.round(c.confidence*100)}%</button>`).join("") : "";
+    renderFood(r);
+  }catch(err){
+    $("errFood").textContent = "辨識失敗：" + (err.name==="AbortError" ? "連線逾時，請稍後再試。" : err.message);
+  }finally{ btn.disabled = false; btn.textContent = "辨識這道餐點"; }
+});
+
+/* ---- 功能二：體型預測（欄位與選項同肥胖組 form.html） ---- */
+const YN = [["yes","是"],["no","否"]], FREQ = [["no","從不"],["Sometimes","有時"],["Frequently","經常"],["Always","總是"]];
+const OB = [
+ ["基本資料",[
+  {k:"Gender",l:"性別",o:[["Female","女性"],["Male","男性"]]},
+  {k:"Age",l:"年齡",min:10,max:100,step:1,d:30,h:"歲（10～100）"},
+  {k:"family_history_with_overweight",l:"家人是否有過重或肥胖",o:YN},
+  {k:"SMOKE",l:"是否吸菸",o:[["no","否"],["yes","是"]]}]],
+ ["飲食習慣",[
+  {k:"FAVC",l:"是否常吃高熱量食物",o:YN},
+  {k:"FCVC",l:"蔬菜攝取頻率",min:1,max:3,step:.1,d:2,h:"1 很少 ～ 3 每餐皆有"},
+  {k:"NCP",l:"每日主餐次數",min:1,max:4,step:.5,d:3,h:"1～4"},
+  {k:"CAEC",l:"餐間點心頻率",o:FREQ,d:"Sometimes"},
+  {k:"CH2O",l:"每日飲水量",min:1,max:3,step:.1,d:2,h:"1 少於 1 公升、2 一到二公升、3 超過二公升"},
+  {k:"CALC",l:"飲酒頻率",o:FREQ,d:"Sometimes"}]],
+ ["運動與日常作息",[
+  {k:"SCC",l:"是否監控每日熱量",o:[["no","否"],["yes","是"]]},
+  {k:"FAF",l:"每週運動頻率",min:0,max:3,step:.1,d:1,h:"0 無、1 一到二天、2 二到四天、3 四到五天"},
+  {k:"TUE",l:"電子產品使用時間",min:0,max:2,step:.1,d:1,h:"0 兩小時內、1 三到五小時、2 超過五小時"},
+  {k:"MTRANS",l:"主要交通方式",o:[["Public_Transportation","大眾運輸"],["Walking","步行"],["Automobile","汽車"],["Motorbike","機車"],["Bike","腳踏車"]]}]]
+];
+$("obFields").innerHTML = OB.map(([t,fs]) => `<h3 class="sec">${t}</h3><div class="grid">` + fs.map(f =>
+  `<div class="field"><label for="${f.k}">${f.l}</label>` +
+  (f.o ? `<select id="${f.k}" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit">` +
+         f.o.map(([v,n]) => `<option value="${v}"${v===f.d ? " selected" : ""}>${n}</option>`).join("") + "</select>"
+       : `<input id="${f.k}" type="number" min="${f.min}" max="${f.max}" step="${f.step}" value="${f.d}">`) +
+  (f.h ? `<small>${f.h}</small>` : "") + "</div>").join("") + "</div>").join("");
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const d = {};
+  for(const [, fs] of OB) for(const f of fs){
+    const el = $(f.k);
+    if(f.o){ d[f.k] = el.value; continue; }
+    const v = parseFloat(el.value);
+    if(Number.isNaN(v) || v < f.min || v > f.max){ $("errOb").textContent = f.l + "需介於 " + f.min + " 到 " + f.max + "。"; el.focus(); return; }
+    d[f.k] = v;
+  }
+  const btn = $("btnOb"); btn.disabled = true; btn.textContent = "預測中…";
+  $("errOb").textContent = ""; $("resOb").hidden = true;
+  try{
+    const data = await callApi("obesity", d, false);
+    state.ob = data; state.profile = d;
+    const pct = Math.round(data.p_risk*100);
+    $("oPred").textContent = data.risk === 1 ? "有過重／肥胖風險" : "無過重／肥胖風險";
+    $("oProb").textContent = pct + "%";
+    $("oBar").style.width = pct + "%";
+    $("mockOb").textContent = "「有風險」機率 ≥ " + Math.round(data.threshold*100) + "% 即判定為有風險（過重或肥胖）。機率是模型的分數，不等於實際發生的機率。";
+    $("resOb").hidden = false;
+  }catch(err){
+    $("errOb").textContent = "預測失敗：" + (err.name==="AbortError" ? "連線逾時，請稍後再試。" : err.message);
+  }finally{ btn.disabled = false; btn.textContent = "開始預測"; }
+});
+
+</script>
+</body>
+</html>
